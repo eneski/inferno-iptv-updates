@@ -14,6 +14,7 @@
    YouTube spielt eingebettete Videos nur ab, wenn die einbettende Seite eine Web-Adresse hat –
    die App bindet deshalb diese Seite ein und steuert sie per postMessage. */
 var key = new URLSearchParams(location.search).get('v') || (location.hash || '').replace('#', '');
+var quiet = new URLSearchParams(location.search).get('mute') === '1'; // Vorschau: ohne Ton starten
 var player = null, timer = 0;
 function send(m) { m.src = 'inferno-trailer'; try { window.parent.postMessage(m, '*'); } catch (e) { /* egal */ } }
 if (!/^[\w-]{11}$/.test(key)) send({ type: 'error', code: 'key' });
@@ -22,13 +23,13 @@ window.onYouTubeIframeAPIReady = function () {
   player = new YT.Player('p', {
     videoId: key,
     host: 'https://www.youtube-nocookie.com',
-    playerVars: { autoplay: 1, controls: 0, rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3, fs: 0, disablekb: 1, hl: 'de', vq: 'hd1080' },
+    playerVars: { autoplay: 1, mute: quiet ? 1 : 0, controls: 0, rel: 0, modestbranding: 1, playsinline: 1, iv_load_policy: 3, fs: 0, disablekb: 1, hl: 'de', vq: 'hd1080' },
     events: {
       onReady: function () {
         try { player.setPlaybackQuality('hd1080'); } catch (e) { /* egal */ }
-        player.unMute(); player.setVolume(100);
+        if (quiet) player.mute(); else { player.unMute(); player.setVolume(100); }
         player.playVideo();
-        send({ type: 'ready', duration: player.getDuration() });
+        send({ type: 'ready', duration: player.getDuration(), muted: quiet });
         clearInterval(timer);
         timer = setInterval(function () {
           if (player && player.getCurrentTime) send({ type: 'time', time: player.getCurrentTime(), duration: player.getDuration(), muted: player.isMuted(), state: player.getPlayerState(), quality: QNAME[player.getPlaybackQuality()] || '' });
@@ -52,6 +53,7 @@ window.addEventListener('message', function (e) {
   if (d.cmd === 'pause') player.pauseVideo();
   if (d.cmd === 'seek') player.seekTo(Math.max(0, player.getCurrentTime() + (+d.by || 0)), true);
   if (d.cmd === 'seekTo') player.seekTo(Math.max(0, +d.t || 0), true);
+  if (d.cmd === 'mute') player.mute();
   if (d.cmd === 'unmute') { player.unMute(); player.setVolume(100); }
 });
 </script>
